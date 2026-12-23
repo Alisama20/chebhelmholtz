@@ -76,3 +76,41 @@ def test_bad_input_is_rejected(function):
         function(2.1, 0.0, 3.5)
     with pytest.raises(ValueError, match="1 axes of coefficients and 2 in the domain"):
         Function([1.0, 2.0], [(0, 1), (0, 1)])
+
+
+@pytest.mark.parametrize("factor", [1.0, 1 + 2j])
+def test_periodic_axis(factor):
+    def f(x, y):
+        return factor * (y + np.cos(np.pi * x) - 2 * y**2 * np.sin(3 * np.pi * x))
+
+    domain, periodic = [(1, 3), (0, 1)], [True, False]
+    x, y = Function.grid_of(domain, [6, 4], periodic)
+    np.testing.assert_allclose(x.ravel(), 1 + 2 * np.arange(7) / 7)
+    u = Function.from_values(f(x, y), domain, periodic)
+    np.testing.assert_allclose(u.values, f(x, y), atol=1e-14)
+    np.testing.assert_allclose(u.grid[0], x)
+    points = np.random.default_rng(3).uniform([-5, 0], [5, 1], (30, 2)).T
+    np.testing.assert_allclose(u(*points), f(*points), atol=1e-13)
+
+    slope = u.derivative(0)
+    p, q = points
+    exact = -np.pi * np.sin(np.pi * p) - 6 * np.pi * q**2 * np.cos(3 * np.pi * p)
+    np.testing.assert_allclose(slope(p, q), factor * exact, atol=1e-12)
+    np.testing.assert_allclose(u.derivative(0, 2)(p, q), slope.derivative(0)(p, q), atol=1e-12)
+    np.testing.assert_allclose(
+        u.derivative(1).derivative(1)(p, q).imag,
+        -4 * factor.imag * np.sin(3 * np.pi * p),
+        atol=1e-12,
+    )
+    assert u.integral() == pytest.approx(factor, abs=1e-13)
+
+
+def test_wrong_periodic_axes():
+    with pytest.raises(ValueError, match="odd number of points"):
+        Function.from_values(np.ones(4), [(0, 1)], [True])
+    with pytest.raises(ValueError, match="odd number of coefficients"):
+        Function(np.ones(4), [(0, 1)], [True])
+    with pytest.raises(ValueError, match="one value per axis"):
+        Function(np.ones(5), [(0, 1)], [True, False])
+    with pytest.raises(ValueError, match="must be finite"):
+        Function(np.ones(5), [(0, 1)], [True])(np.nan)

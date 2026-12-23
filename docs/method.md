@@ -44,6 +44,8 @@ Their integrals have a closed form, from
 T_iT_j = \frac{T_{i+j} + T_{|i-j|}}{2}, \qquad \int_{-1}^{1} T_n\,d\xi = \frac{2}{1 - n^2} \quad (n\ \text{even}).
 ```
 
+A periodic axis uses $`1, \cos k\theta, \sin k\theta`$ with $`\theta = 2\pi(x-a)/L`$. They are already the modes of the axis, with eigenvalues $`(2\pi k/L)^2`$.
+
 ## One axis at a time
 
 In two dimensions, the matrix of all the unknowns is $`A = K_x\otimes M_y + M_x\otimes K_y + s\,M_x\otimes M_y`$. The first version of the code built it. With $`n`$ functions per axis that needs a memory of $`n^4`$ and a time of $`n^6`$.

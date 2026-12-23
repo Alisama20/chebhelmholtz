@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- Periodic axes, with `boundaries="periodic"` (#4). `Function` has a `periodic` parameter for them.
+- Example of the convection of a fluid heated from below.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

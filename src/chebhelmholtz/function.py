@@ -1,4 +1,4 @@
-"""Functions in a box as sums of Chebyshev polynomials."""
+"""Functions in a box as sums of Chebyshev polynomials, or sines and cosines."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 from numpy.polynomial import chebyshev
 from numpy.typing import ArrayLike, NDArray
-from scipy.fft import dct
+from scipy.fft import dct, fft, ifft
 
 __all__ = ["Function"]
 
@@ -24,12 +24,18 @@ class Function:
     :math:`\xi` goes from -1 to 1 in the domain. Calling it gives its values
     at any points: ``u(x, y)``.
 
+    Along a periodic axis of length :math:`L`, the functions are 1,
+    :math:`\cos\theta`, :math:`\sin\theta`, :math:`\cos 2\theta`,
+    :math:`\sin 2\theta`..., where :math:`\theta = 2\pi(x - a)/L`.
+
     Parameters
     ----------
     coefficients
         Coefficients :math:`c`, with one axis per dimension.
     domain
         Pair of ends of each axis.
+    periodic
+        Whether each axis is periodic. By default none is.
 
     Examples
     --------
@@ -42,7 +48,12 @@ class Function:
     4.0
     """
 
-    def __init__(self, coefficients: ArrayLike, domain: Sequence[tuple[float, float]]) -> None:
+    def __init__(
+        self,
+        coefficients: ArrayLike,
+        domain: Sequence[tuple[float, float]],
+        periodic: Sequence[bool] | None = None,
+    ) -> None:
         self.coefficients: NDArray[Any] = np.asarray(coefficients)
         self.domain: Domain = tuple((float(a), float(b)) for a, b in domain)
         if self.coefficients.ndim != len(self.domain):
@@ -50,41 +61,67 @@ class Function:
                 f"there are {self.coefficients.ndim} axes of coefficients "
                 f"and {len(self.domain)} in the domain"
             )
+        self.periodic = _flags(periodic, len(self.domain))
+        for n, wraps in zip(self.coefficients.shape, self.periodic, strict=True):
+            if wraps and n % 2 == 0:
+                raise ValueError(f"a periodic axis has an odd number of coefficients, got {n}")
 
     @classmethod
-    def from_values(cls, values: ArrayLike, domain: Sequence[tuple[float, float]]) -> Function:
+    def from_values(
+        cls,
+        values: ArrayLike,
+        domain: Sequence[tuple[float, float]],
+        periodic: Sequence[bool] | None = None,
+    ) -> Function:
         """Interpolate values on the grid of :meth:`grid_of`."""
         coefficients = np.asarray(values)
+        flags = _flags(periodic, coefficients.ndim)
         for axis, n in enumerate(coefficients.shape):
+            if flags[axis]:
+                coefficients = _to_fourier(coefficients, axis)
+                continue
             coefficients = dct(coefficients, type=1, axis=axis) / (n - 1)
             weights = (-1.0) ** np.arange(n)
             weights[[0, -1]] /= 2
             coefficients = coefficients * _along(weights, axis, coefficients.ndim)
-        return cls(coefficients, domain)
+        return cls(coefficients, domain, periodic)
 
     @staticmethod
     def grid_of(
-        domain: Sequence[tuple[float, float]], degree: Sequence[int]
+        domain: Sequence[tuple[float, float]],
+        degree: Sequence[int],
+        periodic: Sequence[bool] | None = None,
     ) -> tuple[NDArray[np.float64], ...]:
-        """Chebyshev points of a box, with one array per axis. They broadcast together."""
-        axes = [
-            (a + b) / 2 - (b - a) / 2 * np.cos(np.pi * np.arange(n + 1) / n)
-            for (a, b), n in zip(domain, degree, strict=True)
-        ]
-        for points, (a, b) in zip(axes, domain, strict=True):
+        """Points of a box, with one array per axis. They broadcast together.
+
+        They are the Chebyshev points, or uniform points along a periodic axis. The
+        uniform ones include the first end and not the second, which is the same.
+        """
+        axes = []
+        flags = _flags(periodic, len(domain))
+        for (a, b), n, wraps in zip(domain, degree, flags, strict=True):
+            if wraps:
+                axes.append(a + (b - a) * np.arange(n + 1) / (n + 1))
+                continue
+            points = (a + b) / 2 - (b - a) / 2 * np.cos(np.pi * np.arange(n + 1) / n)
             points[[0, -1]] = a, b
+            axes.append(points)
         return tuple(np.meshgrid(*axes, indexing="ij", sparse=True))
 
     @property
     def grid(self) -> tuple[NDArray[np.float64], ...]:
-        """Chebyshev points of the function, with one array per axis."""
-        return self.grid_of(self.domain, [n - 1 for n in self.coefficients.shape])
+        """Points of :meth:`grid_of` for the function, with one array per axis."""
+        degree = [n - 1 for n in self.coefficients.shape]
+        return self.grid_of(self.domain, degree, self.periodic)
 
     @cached_property
     def values(self) -> NDArray[Any]:
         """Values on the grid."""
         values = self.coefficients
         for axis, n in enumerate(values.shape):
+            if self.periodic[axis]:
+                values = _from_fourier(values, axis)
+                continue
             weights = (-1.0) ** np.arange(n) / 2
             weights[[0, -1]] *= 2
             values = dct(values * _along(weights, axis, values.ndim), type=1, axis=axis)
@@ -120,8 +157,8 @@ class Function:
         if len(order) == len(set(order)):
             # A grid: each axis of the result comes from one coordinate.
             result = self.coefficients
-            for x in reversed(points):
-                table = chebyshev.chebvander(x.ravel(), result.shape[-1] - 1)
+            for axis in reversed(range(len(points))):
+                table = self._table(points[axis].ravel(), axis)
                 result = np.tensordot(table, result, axes=(1, -1))
             result = result.reshape([shape[k] for k in order])
             ones = [k for k in range(len(shape)) if k not in order]
@@ -132,10 +169,10 @@ class Function:
         block = max(1, 2**22 // max(1, self.coefficients.size // self.coefficients.shape[0]))
         for start in range(0, values.size, block):
             part = slice(start, start + block)
-            table = chebyshev.chebvander(flat[0][part], self.coefficients.shape[0] - 1)
+            table = self._table(flat[0][part], 0)
             partial = np.tensordot(table, self.coefficients, axes=(1, 0))
-            for x in flat[1:]:
-                table = chebyshev.chebvander(x[part], partial.shape[1] - 1)
+            for axis, x in enumerate(flat[1:], start=1):
+                table = self._table(x[part], axis)
                 partial = np.einsum("pn,pn...->p...", table, partial)
             values[part] = partial
         return values.reshape(shape)
@@ -152,20 +189,42 @@ class Function:
         """
         a, b = self.domain[axis]
         size = self.coefficients.shape[axis]
+        if self.periodic[axis]:
+            result = np.moveaxis(self.coefficients, axis, -1)
+            harmonics = 2 * np.pi / (b - a) * np.arange(1, size // 2 + 1)
+            for _ in range(order):
+                previous, result = result, np.zeros_like(result, dtype=np.result_type(result, 1.0))
+                result[..., 1::2] = harmonics * previous[..., 2::2]
+                result[..., 2::2] = -harmonics * previous[..., 1::2]
+            return Function(np.moveaxis(result, -1, axis), self.domain, self.periodic)
         result = chebyshev.chebder(self.coefficients, order, scl=2 / (b - a), axis=axis)
         padding = [(0, 0)] * result.ndim
         padding[axis] = (0, size - result.shape[axis])
-        return Function(np.pad(result, padding), self.domain)
+        return Function(np.pad(result, padding), self.domain, self.periodic)
 
     def integral(self) -> Any:
         """Integrate over the box."""
         result = self.coefficients
-        for a, b in self.domain:
-            result = np.tensordot((b - a) / 2 * _integrals(result.shape[0]), result, axes=(0, 0))
+        for (a, b), wraps in zip(self.domain, self.periodic, strict=True):
+            if wraps:
+                result = (b - a) * result[0]
+            else:
+                weights = (b - a) / 2 * _integrals(result.shape[0])
+                result = np.tensordot(weights, result, axes=(0, 0))
         return result.item()
+
+    def _table(self, reference: Array, axis: int) -> Array:
+        """Values of the functions of an axis, with one row per point."""
+        size = self.coefficients.shape[axis]
+        return _fourier(reference, size) if self.periodic[axis] else _chebyshev(reference, size)
 
     def _reference(self, x: ArrayLike, axis: int) -> Array:
         a, b = self.domain[axis]
+        if self.periodic[axis]:
+            turns = (np.asarray(x, dtype=np.float64) - a) / (b - a)
+            if not np.all(np.isfinite(turns)):
+                raise ValueError(f"the points must be finite along axis {axis}")
+            return np.asarray(2 * np.pi * (turns - np.floor(turns)))
         reference = (2 * np.asarray(x, dtype=np.float64) - a - b) / (b - a)
         if not np.all(np.abs(reference) <= 1 + 1e-12):
             raise ValueError(f"the points must be between {a:g} and {b:g} along axis {axis}")
@@ -182,3 +241,51 @@ def _integrals(count: int) -> Array:
 def _along(vector: Array, axis: int, ndim: int) -> Array:
     """Reshape a vector so that it broadcasts along an axis."""
     return vector.reshape([-1 if k == axis else 1 for k in range(ndim)])
+
+
+def _flags(periodic: Sequence[bool] | None, ndim: int) -> tuple[bool, ...]:
+    flags = (False,) * ndim if periodic is None else tuple(bool(wraps) for wraps in periodic)
+    if len(flags) != ndim:
+        raise ValueError(f"periodic must have one value per axis, got {len(flags)}")
+    return flags
+
+
+def _chebyshev(reference: Array, size: int) -> Array:
+    """Chebyshev polynomials at some points, with one column each."""
+    return np.asarray(chebyshev.chebvander(reference, size - 1))
+
+
+def _fourier(angle: Array, size: int) -> Array:
+    """1, cos, sin, cos 2, sin 2... at some angles, with one column each."""
+    table = np.ones((angle.size, size))
+    phase = angle[:, None] * np.arange(1, size // 2 + 1)
+    table[:, 1::2] = np.cos(phase)
+    table[:, 2::2] = np.sin(phase)
+    return table
+
+
+def _to_fourier(values: NDArray[Any], axis: int) -> NDArray[Any]:
+    """Coefficients of the functions of :func:`_fourier`, from values at uniform angles."""
+    n = values.shape[axis]
+    if n % 2 == 0:
+        raise ValueError(f"a periodic axis has an odd number of points, got {n}")
+    waves = np.moveaxis(fft(values, axis=axis), axis, -1) / n
+    result = np.empty_like(waves)
+    plus, minus = waves[..., 1 : n // 2 + 1], waves[..., : n // 2 : -1]
+    result[..., 0] = waves[..., 0]
+    result[..., 1::2] = plus + minus
+    result[..., 2::2] = 1j * (plus - minus)
+    result = np.moveaxis(result, -1, axis)
+    return np.asarray(result if np.iscomplexobj(values) else result.real)
+
+
+def _from_fourier(coefficients: NDArray[Any], axis: int) -> NDArray[Any]:
+    """Values at uniform angles. It is the inverse of :func:`_to_fourier`."""
+    c = np.moveaxis(coefficients, axis, -1)
+    n = c.shape[-1]
+    waves = np.empty(c.shape, dtype=np.complex128)
+    waves[..., 0] = c[..., 0]
+    waves[..., 1 : n // 2 + 1] = (c[..., 1::2] - 1j * c[..., 2::2]) / 2
+    waves[..., : n // 2 : -1] = (c[..., 1::2] + 1j * c[..., 2::2]) / 2
+    values = np.moveaxis(ifft(waves, axis=-1) * n, -1, axis)
+    return np.asarray(values if np.iscomplexobj(coefficients) else values.real)

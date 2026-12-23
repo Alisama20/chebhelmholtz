@@ -5,7 +5,7 @@ from __future__ import annotations
 import operator
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -29,12 +29,16 @@ class Robin:
     coefficient: float
 
 
-Boundary = Literal["dirichlet", "neumann"] | Robin
+_Name = Literal["dirichlet", "neumann", "periodic"]
+Boundary = _Name | Robin
 Data = ArrayLike | Callable[..., ArrayLike]
 
 
 class _Axis(NamedTuple):
-    """Matrices of one axis. The columns of ``modes`` are Chebyshev coefficients."""
+    """Matrices of one axis. The columns of ``modes`` are coefficients of a ``Function``.
+
+    A vector is a diagonal matrix.
+    """
 
     eigenvalues: Array
     modes: Array
@@ -56,12 +60,13 @@ class Helmholtz:
     domain
         Pair of ends of each axis, or one pair in one dimension.
     degree
-        Degree of the polynomials: one number, or one per axis.
+        Degree of the polynomials: one number, or one per axis. Along a periodic
+        axis it is the number of sines and cosines, which must be even.
     boundaries
         Condition at the sides of the box: ``"dirichlet"`` for the value,
         ``"neumann"`` for the outward derivative, or :class:`Robin`. One for all
         the sides, or one per axis. The one of an axis can be a pair, for its two
-        ends.
+        ends. An axis can also be ``"periodic"``.
 
     Attributes
     ----------
@@ -103,14 +108,20 @@ class Helmholtz:
             raise ValueError(f"degree must be 2 or more, got {degree}")
         self.boundaries = tuple(_sides(boundaries, ndim, "boundaries"))
         for boundary in (end for pair in self.boundaries for end in pair):
-            if not isinstance(boundary, Robin) and boundary not in ("dirichlet", "neumann"):
+            if not isinstance(boundary, Robin) and boundary not in get_args(_Name):
                 raise ValueError(
-                    f'a boundary is "dirichlet", "neumann" or a Robin, got {boundary!r}'
+                    f'a boundary is "dirichlet", "neumann", "periodic" or a Robin, got {boundary!r}'
                 )
+        self._periodic = tuple("periodic" in ends for ends in self.boundaries)
+        for wraps, ends, n in zip(self._periodic, self.boundaries, self.degree, strict=True):
+            if wraps and ends[0] != ends[1]:
+                raise ValueError("a periodic axis has no other condition")
+            if wraps and n % 2:
+                raise ValueError(f"the degree must be even along a periodic axis, got {n}")
         self.shape = tuple(n + 1 for n in self.degree)
-        self.grid = Function.grid_of(self.domain, self.degree)
+        self.grid = Function.grid_of(self.domain, self.degree, self._periodic)
         self._axes = [
-            _axis(b - a, n, ends)
+            _periodic_axis(b - a, n) if "periodic" in ends else _axis(b - a, n, ends)
             for (a, b), n, ends in zip(self.domain, self.degree, self.boundaries, strict=True)
         ]
         self._eigenvalues = np.asarray(
@@ -137,7 +148,8 @@ class Helmholtz:
             Right-hand side of the conditions at the sides, given as
             ``boundaries``: one for all the sides, a list with one per axis, or
             pairs for the two ends. Each one is a number, a function of the
-            coordinates, or an array with the values on the grid of the side.
+            coordinates, or an array with the values on the grid of the side. A
+            periodic axis has none: use zero in a list.
 
             Where two sides with different values meet, the solver takes the
             mean. The solution is not smooth there, and the error falls slowly.
@@ -155,11 +167,9 @@ class Helmholtz:
             If there is no solution, because the shift is minus an eigenvalue and
             the data excite its mode.
         """
-        coefficients = self._coefficients(self._sample(source, self.grid, self.shape))
-        sides = [
-            [self._sample(data, *self._side(axis, end)) for end, data in enumerate(pair)]
-            for axis, pair in enumerate(_sides(boundary, len(self.shape), "boundary"))
-        ]
+        values = self._sample(source, self.grid, self.shape)
+        coefficients = self._coefficients(values, self._periodic)
+        sides = self._sample_sides(boundary)
         lift = self._lift(sides)
         mass = [axis.mass for axis in self._axes]
         parts = []
@@ -173,7 +183,9 @@ class Helmholtz:
             for end, data in enumerate(sides[k]):
                 if self.boundaries[k][end] != "dirichlet" and np.any(data):
                     # The integral over the side of the data times each mode.
-                    flux = _apply([*mass[:k], *mass[k + 1 :]], self._coefficients(data))
+                    others = self._periodic[:k] + self._periodic[k + 1 :]
+                    flux = self._coefficients(data, others)
+                    flux = _apply([*mass[:k], *mass[k + 1 :]], flux)
                     parts.append(np.multiply.outer(axis.ends[end], flux))
                     parts[-1] = np.moveaxis(parts[-1], 0, k)
         projection = np.sum(parts, axis=0)
@@ -190,7 +202,8 @@ class Helmholtz:
             projection = np.where(singular, 0, projection)
             divisor = np.where(singular, 1, divisor)
         result = _apply([axis.modes for axis in self._axes], projection / divisor)
-        return Function(result if lift is None else result + lift, self.domain)
+        result = result if lift is None else result + lift
+        return Function(result, self.domain, self._periodic)
 
     def modes(self, count: int) -> tuple[Array, list[Function]]:
         r"""Return the first modes of the box, :math:`-\nabla^2 u = \lambda u`.
@@ -215,15 +228,29 @@ class Helmholtz:
             raise ValueError(f"there are {self._eigenvalues.size} modes, got {count}")
         order = np.argsort(self._eigenvalues, axis=None, kind="stable")[:count]
         functions = []
-        for index in zip(*np.unravel_index(order, self._eigenvalues.shape), strict=True):
-            coefficients: Array = np.ones(())
-            for axis, k in zip(self._axes, index, strict=True):
-                coefficients = np.multiply.outer(coefficients, axis.modes[:, k])
-            functions.append(Function(coefficients, self.domain))
+        for index in order:
+            single = np.zeros(self._eigenvalues.shape)
+            single.flat[index] = 1
+            coefficients = _apply([axis.modes for axis in self._axes], single)
+            functions.append(Function(coefficients, self.domain, self._periodic))
         return self._eigenvalues.ravel()[order], functions
 
-    def _coefficients(self, values: NDArray[Any]) -> NDArray[Any]:
-        return Function.from_values(values, [(-1, 1)] * values.ndim).coefficients
+    @staticmethod
+    def _coefficients(values: NDArray[Any], periodic: Sequence[bool]) -> NDArray[Any]:
+        return Function.from_values(values, [(-1, 1)] * values.ndim, periodic).coefficients
+
+    def _sample_sides(self, boundary: Any) -> list[list[NDArray[Any]]]:
+        """Values of the data of each side on its grid."""
+        sides = []
+        for axis, pair in enumerate(_sides(boundary, len(self.shape), "boundary")):
+            if self._periodic[axis]:
+                if isinstance(boundary, list | tuple) and any(
+                    callable(x) or np.any(x) for x in pair
+                ):
+                    raise ValueError(f"axis {axis} is periodic, so it has no data at its ends")
+                pair = (0.0, 0.0)
+            sides.append([self._sample(x, *self._side(axis, end)) for end, x in enumerate(pair)])
+        return sides
 
     def _side(self, axis: int, end: int) -> tuple[list[Array], tuple[int, ...]]:
         """Coordinates of the points of a side, and its shape."""
@@ -271,7 +298,7 @@ class Helmholtz:
             for end in ends:
                 shape = np.ones_like(x) if len(ends) == 1 else x if end else 1 - x
                 lift += shape * np.take(missing, [-end], axis)
-        return self._coefficients(lift)
+        return self._coefficients(lift, self._periodic)
 
 
 def _axis(length: float, degree: int, ends: Sequence[Boundary]) -> _Axis:
@@ -320,9 +347,27 @@ def _axis(length: float, degree: int, ends: Sequence[Boundary]) -> _Axis:
     )
 
 
+def _periodic_axis(length: float, degree: int) -> _Axis:
+    """Sines and cosines, which are the modes of a periodic axis."""
+    harmonics = (np.arange(degree + 1) + 1) // 2
+    eigenvalues = (2 * np.pi * harmonics / length) ** 2
+    squares = np.where(harmonics > 0, length / 2, length)
+    ends = np.zeros(degree + 1)
+    return _Axis(
+        eigenvalues=eigenvalues,
+        modes=1 / np.sqrt(squares),
+        mass=np.sqrt(squares),
+        stiffness=np.sqrt(squares) * eigenvalues,
+        ends=(ends, ends),
+    )
+
+
 def _apply(matrices: Sequence[Array], tensor: NDArray[Any]) -> NDArray[Any]:
-    """Multiply each axis of a tensor by a matrix."""
+    """Multiply each axis of a tensor by a matrix, or by a vector if it is diagonal."""
     for axis, matrix in enumerate(matrices):
+        if matrix.ndim == 1:
+            tensor = tensor * _along(matrix, axis, tensor.ndim)
+            continue
         tensor = np.moveaxis(np.tensordot(matrix, tensor, axes=(1, axis)), 0, axis)
     return tensor
 

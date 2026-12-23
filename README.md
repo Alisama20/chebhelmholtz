@@ -17,7 +17,7 @@ It is the equation of heat in equilibrium, electrostatics, sound at one frequenc
 
 - **Spectral accuracy.** For smooth solutions, 30 points per axis can give 14 digits.
 - **Fast.** There is no large matrix. A solve in two dimensions takes about a millisecond, and a new $`s`$ costs nothing more.
-- **Any condition at each side:** the value, the derivative, or a mix of both.
+- **Any condition at each side:** the value, the derivative, or a mix of both. An axis can also be periodic.
 - **A solution you can use:** evaluate it at any point, differentiate it and integrate it.
 
 It only needs NumPy and SciPy. The tests compare the solver with solutions known in closed form.
@@ -74,6 +74,12 @@ for _ in range(100):
 np.abs(u).max()  # 0.1416, and exp(-2 * np.pi**2 * 0.1) is 0.1389
 ```
 
+An axis can be periodic, for example the one along a channel:
+
+```python
+channel = Helmholtz([(0, 4), (0, 1)], (64, 24), ["periodic", "dirichlet"])
+```
+
 `box.modes(5)` gives the first eigenvalues and modes. For $`\nabla^2 u + k^2 u = -f`$, the shift is $`-k^2`$.
 
 ## Examples
@@ -83,6 +89,10 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 **Patterns** ([`patterns.py`](examples/patterns.py)). Two substances react and diffuse in a closed box (the model of Gray and Scott). Three drops grow into a labyrinth. It takes 8,600 solves with 151 × 151 points, about ten seconds.
 
 ![Concentration at four times, from three drops to a labyrinth](docs/images/patterns.png)
+
+**Convection** ([`convection.py`](examples/convection.py)). A fluid between two plates, heated from below and periodic along the layer, at a Rayleigh number of a million. Each step solves three equations with the same solver. The first rolls grow at the rate of the linear theory: 1.5255 at a Rayleigh number of 800, the same in all the digits.
+
+![Temperature of the fluid at four times, from the first plumes to large rolls](docs/images/convection.png)
 
 **Sound in a room** ([`room.py`](examples/room.py)). A loudspeaker in a room with hard walls, in three dimensions. The level at the listener changes by 50 dB between frequencies because of the standing waves. One solver gives the 241 frequencies in a few seconds, and they agree with the exact series to 1e-6.
 
@@ -101,6 +111,7 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 | 30 waves across the box, degrees 150 and 400 | closed form | 5e-12 |
 | Convergence for a smooth solution | closed form | faster than any power |
 | Method of the report, with one matrix for all the unknowns | the same solution | 1e-14 |
+| Channel with a periodic axis, with real and complex shifts | closed form | 1e-12 |
 | Modes of a 3D box | closed form | 1e-12 |
 | Modes with `Robin` sides | roots of the exact equation | 1e-10 |
 | Constant source in a square | series | 1e-9, degree 32 |
@@ -134,7 +145,7 @@ where $`K`$ and $`M`$ are the matrices of one axis. The vectors with $`Kv = \lam
 ## Limitations
 
 - Only boxes. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
-- The coefficients are constant ([#3](https://github.com/Alisama20/chebhelmholtz/issues/3)), and there are no periodic axes yet ([#4](https://github.com/Alisama20/chebhelmholtz/issues/4)). [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
+- The coefficients are constant ([#3](https://github.com/Alisama20/chebhelmholtz/issues/3)). [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
 - At a corner, the solution is smooth only if the source and the data agree there. If they do not, the error falls with a power of the degree. If the value jumps from one side to the next, the error stays large next to that corner.
 - The time of a solve grows with $`n^{d+1}`$, for $`n`$ points per axis in $`d`$ dimensions. With 256 × 256 points it takes 3 ms, and with 96 × 96 × 96, 60 ms.
 
