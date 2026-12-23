@@ -7,7 +7,7 @@
 
 <img align="right" width="260" alt="Three drops of a reacting substance grow into a labyrinth inside a square" src="docs/images/patterns.gif">
 
-A small Python library that solves the Poisson and Helmholtz equations in a box, in one, two and three dimensions:
+A small Python library that solves the Poisson and Helmholtz equations in boxes, discs and cylinders:
 
 ```math
 -\nabla^2 u + s\,u = f \qquad\text{and}\qquad -\nabla\cdot(a\,\nabla u) + c\,u = f
@@ -17,7 +17,8 @@ It is the equation of heat in equilibrium, electrostatics, sound at one frequenc
 
 - **Spectral accuracy.** For smooth solutions, 30 points per axis can give 14 digits.
 - **Fast.** There is no large matrix. A solve in two dimensions takes about a millisecond, and a new $`s`$ costs nothing more.
-- **Coefficients that depend on the position**, with an iterative solver that starts from the direct one.
+- **Boxes** in one, two and three dimensions, **discs and cylinders**.
+- **Coefficients that depend on the position**, in a box, with an iterative solver that starts from the direct one.
 - **Any condition at each side:** the value, the derivative, or a mix of both. An axis can also be periodic.
 - **A solution you can use:** evaluate it at any point, differentiate it and integrate it.
 
@@ -112,6 +113,21 @@ levels, states = atom.modes(4)
 levels  # 1.0234, 2.0675, 2.0675, 3.0689
 ```
 
+### Discs and cylinders
+
+`Disc` and `Cylinder` work like `Helmholtz`, with functions of `x`, `y` and `z`:
+
+```python
+from chebhelmholtz import Cylinder, Disc
+
+frequencies = np.sqrt(Disc(1.0, 40).modes(4)[0])
+frequencies  # 2.4048, 3.8317, 3.8317, 5.1356: a drum
+
+can = Cylinder(1.0, (0, 3), (30, 24), boundaries=["dirichlet", "neumann"])
+u = can.solve(lambda x, y, z: np.cos(np.pi * z / 3))
+u(0.0, 0.0, 0.0)  # 0.2069
+```
+
 ## Examples
 
 Each script in [`examples/`](examples) writes the figure shown here. They also need Matplotlib and Pillow.
@@ -123,6 +139,14 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 **Energy levels** ([`levels.py`](examples/levels.py)). An electron in a ring of six wells, like the ones of benzene. The levels have the pattern of the model of Hückel: one, two pairs, and one. It takes less than a second.
 
 ![Six energy levels and their wave functions, which have no nodal line, one, two and three](docs/images/levels.png)
+
+**A drum** ([`drum.py`](examples/drum.py)). Its frequencies are the zeros of the Bessel functions, and the error is 1e-15. They are not multiples of the first one, so a drum has no clear note.
+
+![Ten modes of a drum, with their frequencies over the first one](docs/images/drum.png)
+
+**Heat in a can** ([`can.py`](examples/can.py)). Food in a can goes from 20 to 121 °C in steam. Its centre takes 78 minutes to reach 115 °C. The simulation agrees with the exact series within 0.01 °C.
+
+![Temperature inside the can at four times, and the one of the centre against the time](docs/images/can.png)
 
 **Heat in an irregular material** ([`conduction.py`](examples/conduction.py)). The conductivity changes by a factor of 25,000, and the heat follows the best paths.
 
@@ -153,6 +177,8 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 | Variable coefficients in 1D, 2D and 3D, with every kind of side | closed form | 1e-10 |
 | Two oscillators at 45 degrees to the axes, 12 levels | closed form | 1e-9 |
 | Legendre equation | closed form | 1e-10 |
+| Modes of a disc and of a cylinder | zeros of the Bessel functions | 1e-12 |
+| Discs and cylinders, with every kind of side | closed form | 1e-11 |
 | Modes of a 3D box | closed form | 1e-12 |
 | Modes with `Robin` sides | roots of the exact equation | 1e-10 |
 | Constant source in a square | series | 1e-9, degree 32 |
@@ -185,8 +211,8 @@ where $`K`$ and $`M`$ are the matrices of one axis. The vectors with $`Kv = \lam
 
 ## Limitations
 
-- Only boxes. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
-- The coefficients must be smooth: at a jump between two materials the error falls slowly. `Elliptic` needs a positive diffusivity and a positive lowest eigenvalue to solve an equation, but not for its modes.
+- Only boxes, discs and cylinders. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
+- The coefficients can depend on the position only in a box, and they must be smooth: at a jump between two materials the error falls slowly. `Elliptic` needs a positive diffusivity and a positive lowest eigenvalue to solve an equation, but not for its modes.
 - [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
 - At a corner, the solution is smooth only if the source and the data agree there. If they do not, the error falls with a power of the degree. If the value jumps from one side to the next, the error stays large next to that corner.
 - The time of a solve grows with $`n^{d+1}`$, for $`n`$ points per axis in $`d`$ dimensions. With 256 × 256 points it takes 3 ms, and with 96 × 96 × 96, 60 ms.

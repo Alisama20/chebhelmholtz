@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from chebhelmholtz.box import Boundary, Box, Data, _apply
+from chebhelmholtz.box import Boundary, Box, Data, _apply, _divide, _sample
 from chebhelmholtz.function import Array, Function, _along
 
 __all__ = ["Helmholtz"]
@@ -104,7 +104,7 @@ class Helmholtz(Box):
             If there is no solution, because the shift is minus an eigenvalue and
             the data excite its mode.
         """
-        values = self._sample(source, self.grid, self.shape)
+        values = _sample(source, self.grid, self.shape)
         coefficients = self._coefficients(values, self._periodic)
         sides = self._sample_sides(boundary)
         lift = self._lift(sides)
@@ -113,20 +113,9 @@ class Helmholtz(Box):
             mass = [axis.mass for axis in self._axes]
             for k, axis in enumerate(self._axes):
                 parts.append(-_apply([*mass[:k], axis.stiffness, *mass[k + 1 :]], lift))
-        projection = np.sum(parts, axis=0)
-        divisor = self._eigenvalues + shift
         scale = max(abs(shift), sum((np.pi / (b - a)) ** 2 for a, b in self.domain))
-        singular = np.abs(divisor) < 1e-11 * scale
-        if np.any(singular):
-            size = max(float(np.abs(part).max()) for part in parts)
-            if np.abs(projection[singular]).max() > 1e-8 * size:
-                raise ValueError(
-                    "there is no solution: the shift is minus an eigenvalue, and the data "
-                    "excite its mode"
-                )
-            projection = np.where(singular, 0, projection)
-            divisor = np.where(singular, 1, divisor)
-        result = _apply([axis.modes for axis in self._axes], projection / divisor)
+        result = _divide(parts, self._eigenvalues, shift, scale)
+        result = _apply([axis.modes for axis in self._axes], result)
         result = result if lift is None else result + lift
         return Function(result, self.domain, self._periodic)
 

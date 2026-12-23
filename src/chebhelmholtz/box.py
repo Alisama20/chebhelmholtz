@@ -101,7 +101,7 @@ class Box:
                 ):
                     raise ValueError(f"axis {axis} is periodic, so it has no data at its ends")
                 pair = (0.0, 0.0)
-            sides.append([self._sample(x, *self._side(axis, end)) for end, x in enumerate(pair)])
+            sides.append([_sample(x, *self._side(axis, end)) for end, x in enumerate(pair)])
         return sides
 
     def _side(self, axis: int, end: int) -> tuple[list[Array], tuple[int, ...]]:
@@ -113,17 +113,6 @@ class Box:
 
     def _full(self, axis: int, end: int) -> list[Array]:
         return [np.take(x, [-end], axis) if k == axis else x for k, x in enumerate(self.grid)]
-
-    @staticmethod
-    def _sample(data: Data, coordinates: Sequence[Array], shape: tuple[int, ...]) -> NDArray[Any]:
-        """Values of a source or of the data of a side at some points."""
-        values = np.asarray(data(*coordinates) if callable(data) else data)
-        if not np.all(np.isfinite(values)):
-            raise ValueError("the data must be finite")
-        try:
-            return np.broadcast_to(values, shape)
-        except ValueError:
-            raise ValueError(f"the data have shape {values.shape}, the grid has {shape}") from None
 
     def _lift(self, sides: list[list[NDArray[Any]]]) -> NDArray[Any] | None:
         """Coefficients of a function with the values of the Dirichlet sides, or None if zero."""
@@ -164,6 +153,36 @@ class Box:
                     flux = _apply([*mass[:k], *mass[k + 1 :]], flux)
                     parts.append(np.moveaxis(np.multiply.outer(axis.ends[end], flux), 0, k))
         return parts
+
+
+def _sample(data: Data, coordinates: Sequence[Array], shape: tuple[int, ...]) -> NDArray[Any]:
+    """Values of a source or of the data of a side at some points."""
+    values = np.asarray(data(*coordinates) if callable(data) else data)
+    if not np.all(np.isfinite(values)):
+        raise ValueError("the data must be finite")
+    try:
+        return np.broadcast_to(values, shape)
+    except ValueError:
+        raise ValueError(f"the data have shape {values.shape}, the grid has {shape}") from None
+
+
+def _divide(
+    parts: Sequence[NDArray[Any]], eigenvalues: Array, shift: complex, scale: float
+) -> NDArray[Any]:
+    """Add the parts of the right-hand side, and divide each mode by its eigenvalue."""
+    projection = np.sum(parts, axis=0)
+    divisor = eigenvalues + shift
+    singular = np.abs(divisor) < 1e-11 * scale
+    if np.any(singular):
+        size = max(float(np.abs(part).max()) for part in parts)
+        if np.abs(projection[singular]).max() > 1e-8 * size:
+            raise ValueError(
+                "there is no solution: the shift is minus an eigenvalue, and the data "
+                "excite its mode"
+            )
+        projection = np.where(singular, 0, projection)
+        divisor = np.where(singular, 1, divisor)
+    return np.asarray(projection / divisor)
 
 
 def _axis(length: float, degree: int, ends: Sequence[Boundary]) -> _Axis:

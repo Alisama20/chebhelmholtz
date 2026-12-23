@@ -76,14 +76,8 @@ class Function:
         """Interpolate values on the grid of :meth:`grid_of`."""
         coefficients = np.asarray(values)
         flags = _flags(periodic, coefficients.ndim)
-        for axis, n in enumerate(coefficients.shape):
-            if flags[axis]:
-                coefficients = _to_fourier(coefficients, axis)
-                continue
-            coefficients = dct(coefficients, type=1, axis=axis) / (n - 1)
-            weights = (-1.0) ** np.arange(n)
-            weights[[0, -1]] /= 2
-            coefficients = coefficients * _along(weights, axis, coefficients.ndim)
+        for axis, wraps in enumerate(flags):
+            coefficients = _coefficients(coefficients, axis, wraps)
         return cls(coefficients, domain, periodic)
 
     @staticmethod
@@ -118,13 +112,8 @@ class Function:
     def values(self) -> NDArray[Any]:
         """Values on the grid."""
         values = self.coefficients
-        for axis, n in enumerate(values.shape):
-            if self.periodic[axis]:
-                values = _from_fourier(values, axis)
-                continue
-            weights = (-1.0) ** np.arange(n) / 2
-            weights[[0, -1]] *= 2
-            values = dct(values * _along(weights, axis, values.ndim), type=1, axis=axis)
+        for axis, wraps in enumerate(self.periodic):
+            values = _values(values, axis, wraps)
         return values
 
     @property
@@ -188,19 +177,8 @@ class Function:
             Order of the derivative.
         """
         a, b = self.domain[axis]
-        size = self.coefficients.shape[axis]
-        if self.periodic[axis]:
-            result = np.moveaxis(self.coefficients, axis, -1)
-            harmonics = 2 * np.pi / (b - a) * np.arange(1, size // 2 + 1)
-            for _ in range(order):
-                previous, result = result, np.zeros_like(result, dtype=np.result_type(result, 1.0))
-                result[..., 1::2] = harmonics * previous[..., 2::2]
-                result[..., 2::2] = -harmonics * previous[..., 1::2]
-            return Function(np.moveaxis(result, -1, axis), self.domain, self.periodic)
-        result = chebyshev.chebder(self.coefficients, order, scl=2 / (b - a), axis=axis)
-        padding = [(0, 0)] * result.ndim
-        padding[axis] = (0, size - result.shape[axis])
-        return Function(np.pad(result, padding), self.domain, self.periodic)
+        result = _derivative(self.coefficients, axis, self.periodic[axis], b - a, order)
+        return Function(result, self.domain, self.periodic)
 
     def integral(self) -> Any:
         """Integrate over the box."""
@@ -214,21 +192,70 @@ class Function:
         return result.item()
 
     def _table(self, reference: Array, axis: int) -> Array:
-        """Values of the functions of an axis, with one row per point."""
-        size = self.coefficients.shape[axis]
-        return _fourier(reference, size) if self.periodic[axis] else _chebyshev(reference, size)
+        return _table(reference, self.coefficients.shape[axis], self.periodic[axis])
 
     def _reference(self, x: ArrayLike, axis: int) -> Array:
-        a, b = self.domain[axis]
-        if self.periodic[axis]:
-            turns = (np.asarray(x, dtype=np.float64) - a) / (b - a)
-            if not np.all(np.isfinite(turns)):
-                raise ValueError(f"the points must be finite along axis {axis}")
-            return np.asarray(2 * np.pi * (turns - np.floor(turns)))
-        reference = (2 * np.asarray(x, dtype=np.float64) - a - b) / (b - a)
-        if not np.all(np.abs(reference) <= 1 + 1e-12):
-            raise ValueError(f"the points must be between {a:g} and {b:g} along axis {axis}")
-        return np.clip(reference, -1, 1)
+        return _reference(x, self.domain[axis], self.periodic[axis], f"axis {axis}")
+
+
+def _reference(x: ArrayLike, ends: tuple[float, float], periodic: bool, name: str) -> Array:
+    """Coordinate from -1 to 1 along an axis, or the angle if it is periodic."""
+    a, b = ends
+    if periodic:
+        turns = (np.asarray(x, dtype=np.float64) - a) / (b - a)
+        if not np.all(np.isfinite(turns)):
+            raise ValueError(f"the points must be finite along {name}")
+        return np.asarray(2 * np.pi * (turns - np.floor(turns)))
+    reference = (2 * np.asarray(x, dtype=np.float64) - a - b) / (b - a)
+    if not np.all(np.abs(reference) <= 1 + 1e-12):
+        raise ValueError(f"the points must be between {a:g} and {b:g} along {name}")
+    return np.clip(reference, -1, 1)
+
+
+def _table(reference: Array, size: int, periodic: bool) -> Array:
+    """Values of the functions of an axis, with one row per point."""
+    return _fourier(reference, size) if periodic else _chebyshev(reference, size)
+
+
+def _coefficients(values: NDArray[Any], axis: int, periodic: bool) -> NDArray[Any]:
+    """Coefficients along an axis, from the values on its grid."""
+    if periodic:
+        return _to_fourier(values, axis)
+    n = values.shape[axis]
+    weights = np.asarray((-1.0) ** np.arange(n), dtype=np.float64)
+    weights[[0, -1]] /= 2
+    result = dct(values, type=1, axis=axis) / (n - 1)
+    return np.asarray(result * _along(weights, axis % values.ndim, values.ndim))
+
+
+def _values(coefficients: NDArray[Any], axis: int, periodic: bool) -> NDArray[Any]:
+    """Values on the grid of an axis. It is the inverse of :func:`_coefficients`."""
+    if periodic:
+        return _from_fourier(coefficients, axis)
+    n, ndim = coefficients.shape[axis], coefficients.ndim
+    weights = np.asarray((-1.0) ** np.arange(n) / 2, dtype=np.float64)
+    weights[[0, -1]] *= 2
+    return np.asarray(dct(coefficients * _along(weights, axis % ndim, ndim), type=1, axis=axis))
+
+
+def _derivative(
+    coefficients: NDArray[Any], axis: int, periodic: bool, length: float, order: int = 1
+) -> NDArray[Any]:
+    """Coefficients of the derivative along an axis."""
+    size = coefficients.shape[axis]
+    result = np.moveaxis(coefficients, axis, 0)
+    if periodic:
+        harmonics = (2 * np.pi / length * np.arange(1, size // 2 + 1)).reshape(
+            [-1] + [1] * (result.ndim - 1)
+        )
+        for _ in range(order):
+            previous, result = result, np.zeros_like(result, dtype=np.result_type(result, 1.0))
+            result[1::2] = harmonics * previous[2::2]
+            result[2::2] = -harmonics * previous[1::2]
+        return np.moveaxis(result, 0, axis)
+    result = chebyshev.chebder(result, order, scl=2 / length)
+    padding = [(0, size - len(result))] + [(0, 0)] * (result.ndim - 1)
+    return np.moveaxis(np.pad(result, padding), 0, axis)
 
 
 def _integrals(count: int) -> Array:

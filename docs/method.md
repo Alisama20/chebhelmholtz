@@ -84,6 +84,26 @@ These are the iterations for a relative error of 1e-12 in a square, with $`a`$ s
 
 The modes use the method LOBPCG [4]. It starts from the lowest modes of the operator between the first 300 products of modes of the axes. If the potential is a sum of one per axis, that is already the solution. For small problems, the library builds the matrix.
 
+## Discs and cylinders
+
+In a disc of radius 1, the polynomials of $`x`$ and $`y`$ up to a degree $`N`$ are the sums of the Zernike polynomials
+
+```math
+r^m\,P_k^{(0,m)}(2r^2 - 1)\,\cos m\theta, \qquad r^m\,P_k^{(0,m)}(2r^2 - 1)\,\sin m\theta, \qquad m + 2k \le N,
+```
+
+where $`P_k^{(0,m)}`$ are Jacobi polynomials [5]. They are smooth at the centre, and each $`m`$ is independent of the others:
+
+```math
+\int \nabla u\cdot\nabla v \;\to\; \int_0^1\Bigl(R'S' + \frac{m^2}{r^2}R\,S\Bigr)\,r\,dr.
+```
+
+So there is one small eigenvalue problem for each $`m`$. The differences of two consecutive $`k`$ are zero at the side. The square roots of the eigenvalues are the zeros of the Bessel function $`J_m`$.
+
+The values at the side need no interpolation: $`r^m\cos m\theta`$ takes the value $`\cos m\theta`$ there, and its Laplacian is zero.
+
+A cylinder is a disc times an axis, so its eigenvalues are the sums of the ones of both, as in a box.
+
 ## Precision at high degrees
 
 The largest eigenvalues grow with the fourth power of the degree. A direct solution of $`Kv = \lambda Mv`$ has errors relative to the largest one, and the small ones lose digits. They are the ones that matter. The library solves for the inverses,
@@ -132,3 +152,4 @@ In the second case the error next to the two corners does not get small.
 2. J. Shen, *SIAM J. Sci. Comput.* **15**, 1489 (1994). [doi:10.1137/0915089](https://doi.org/10.1137/0915089)
 3. P. Concus and G. H. Golub, *SIAM J. Numer. Anal.* **10**, 1103 (1973). [doi:10.1137/0710092](https://doi.org/10.1137/0710092)
 4. A. V. Knyazev, *SIAM J. Sci. Comput.* **23**, 517 (2001). [doi:10.1137/S1064827500366124](https://doi.org/10.1137/S1064827500366124)
+5. G. M. Vasil, K. J. Burns, D. Lecoanet, S. Olver, B. P. Brown and J. S. Oishi, *J. Comput. Phys.* **325**, 53 (2016). [doi:10.1016/j.jcp.2016.08.013](https://doi.org/10.1016/j.jcp.2016.08.013)
