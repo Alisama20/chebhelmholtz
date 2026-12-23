@@ -229,7 +229,7 @@ def test_data_as_numbers_functions_and_arrays():
         (([(0, 1, 2)], 8), "pair of numbers per axis"),
         (([(1, 0)], 8), "increasing order"),
         (((0, 1), 1), "degree must be 2 or more"),
-        (((0, 1), 8, "periodic"), "a boundary is"),
+        (((0, 1), 8, "open"), "a boundary is"),
         (([(0, 1)] * 2, 8, ["dirichlet"]), "one entry per axis, got 1"),
         (((0, 1), 8, ["dirichlet"] * 3), "one entry per axis, got 3"),
         (([(0, 1)] * 2, 8, [("dirichlet",) * 3, "neumann"]), "an axis has two ends"),
@@ -248,3 +248,56 @@ def test_bad_data_are_rejected():
         solver.solve(np.ones(5))
     with pytest.raises(ValueError, match="there are 7 modes"):
         solver.modes(8)
+
+
+@pytest.mark.parametrize("degree", [8, 24])
+def test_a_periodic_axis_has_sines_and_cosines(degree):
+    solver = Helmholtz((1, 3), degree, "periodic")
+    eigenvalues, modes = solver.modes(5)
+    np.testing.assert_allclose(eigenvalues, np.pi**2 * np.array([0, 1, 1, 4, 4]), atol=1e-14)
+    for mode in modes:
+        squares = Function.from_values(mode.values**2, [(1, 3)], [True])
+        assert squares.integral() == pytest.approx(1, abs=1e-14)
+
+
+@pytest.mark.parametrize("shift", [2.0, -30.0, 5 + 3j])
+def test_a_channel(shift):
+    # Periodic along x, with two different walls.
+    def exact(x, y):
+        return np.exp(np.sin(np.pi * x)) * np.cos(2 * y)
+
+    def source(x, y):
+        p = np.pi * x
+        curvature = np.pi**2 * (np.cos(p) ** 2 - np.sin(p))
+        return (shift + 4 - curvature) * exact(x, y)
+
+    solver = Helmholtz([(0, 2), (0, 1)], (40, 20), ["periodic", ("dirichlet", "neumann")])
+    walls = (exact, lambda x, y: -2 * np.exp(np.sin(np.pi * x)) * np.sin(2 * y))
+    solution = solver.solve(source, shift, [0.0, walls])
+    x, y = np.linspace(-1, 5, 41)[:, None], np.linspace(0, 1, 23)
+    np.testing.assert_allclose(solution(x, y), exact(x, y), atol=1e-12)
+
+
+def test_a_box_with_every_axis_periodic():
+    solver = Helmholtz([(0, 1)] * 3, 12, "periodic")
+    x, y, z = solver.grid
+    phase = 2 * np.pi * (x + 2 * y - z)
+    solution = solver.solve(24 * np.pi**2 * np.cos(phase))
+    np.testing.assert_allclose(solution.values, np.cos(phase), atol=1e-13)
+    with pytest.raises(ValueError, match="there is no solution"):
+        solver.solve(1.0)
+
+
+def test_one_value_for_all_the_sides_skips_the_periodic_axis():
+    solver = Helmholtz([(0, 1), (0, 1)], 8, ["periodic", "dirichlet"])
+    np.testing.assert_allclose(solver.solve(boundary=3.0).values, 3, atol=1e-13)
+
+
+def test_wrong_periodic_axes():
+    with pytest.raises(ValueError, match="no other condition"):
+        Helmholtz((0, 1), 8, ("periodic", "neumann"))
+    with pytest.raises(ValueError, match="must be even"):
+        Helmholtz((0, 1), 9, "periodic")
+    solver = Helmholtz([(0, 1), (0, 1)], 8, ["periodic", "dirichlet"])
+    with pytest.raises(ValueError, match="axis 0 is periodic"):
+        solver.solve(boundary=[1.0, 0.0])
