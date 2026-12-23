@@ -7,7 +7,8 @@ This project follows [Semantic Versioning](https://semver.org).
 ### Added
 
 - Periodic axes, with `boundaries="periodic"` (#4). `Function` has a `periodic` parameter for them.
-- Example of the convection of a fluid heated from below.
+- `Elliptic`: coefficients that depend on the position (#3). `Elliptic.modes` gives the energy levels of a potential (#7).
+- Examples: convection of a fluid heated from below, energy levels of a ring of six wells, and heat in an irregular material.
 
 ## [0.1.0] - 2026-12-23
 

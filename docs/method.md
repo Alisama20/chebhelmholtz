@@ -64,6 +64,26 @@ U = V_x\,\frac{V_x^T\,F\,V_y}{\lambda_i + \lambda_j + s}\,V_y^T,
 
 with $`F`$ as the integrals of the source times each function. It is the same in any number of dimensions, and $`s`$ is only in the division. If a divisor is zero, there is a solution only if the source does not excite that mode. This happens for a Neumann problem with $`s = 0`$.
 
+## Coefficients that depend on the position
+
+For $`-\nabla\cdot(a\,\nabla u) + c\,u = f`$ the integrals have the coefficients inside, and the modes of each axis do not make the matrix diagonal. The library never builds that matrix. It multiplies by it with the values at the Gauss points, one axis at a time, and uses the conjugate gradient method. Each iteration costs about the same as a few direct solves.
+
+The direct solver is the preconditioner. The best sum $`v_1(x) + v_2(y)`$ replaces $`\bar a\,c/a`$, where $`\bar a`$ is the geometric mean of $`a`$, so each axis solves $`-\bar a\,\phi'' + v\,\phi = \lambda\phi`$. The change of variable $`\sqrt a\,u`$ takes out most of the effect of $`a`$ [3]:
+
+```math
+P^{-1} = \sqrt{\bar a/a}\;\bigl(-\bar a\nabla^2 + v_1 + v_2\bigr)^{-1}\sqrt{\bar a/a}
+```
+
+These are the iterations for a relative error of 1e-12 in a square, with $`a`$ smooth:
+
+| Largest $`a`$ over the smallest | 10 | 100 |
+|---|---|---|
+| Degree 32 | 21 | 45 |
+| Degree 64 | 26 | 66 |
+| Degree 64, without a preconditioner | 3527 | more than 5000 |
+
+The modes use the method LOBPCG [4]. It starts from the lowest modes of the operator between the first 300 products of modes of the axes. If the potential is a sum of one per axis, that is already the solution. For small problems, the library builds the matrix.
+
 ## Precision at high degrees
 
 The largest eigenvalues grow with the fourth power of the degree. A direct solution of $`Kv = \lambda Mv`$ has errors relative to the largest one, and the small ones lose digits. They are the ones that matter. The library solves for the inverses,
@@ -110,3 +130,5 @@ In the second case the error next to the two corners does not get small.
 
 1. R. E. Lynch, J. R. Rice and D. H. Thomas, *Numer. Math.* **6**, 185 (1964). [doi:10.1007/BF01386067](https://doi.org/10.1007/BF01386067)
 2. J. Shen, *SIAM J. Sci. Comput.* **15**, 1489 (1994). [doi:10.1137/0915089](https://doi.org/10.1137/0915089)
+3. P. Concus and G. H. Golub, *SIAM J. Numer. Anal.* **10**, 1103 (1973). [doi:10.1137/0710092](https://doi.org/10.1137/0710092)
+4. A. V. Knyazev, *SIAM J. Sci. Comput.* **23**, 517 (2001). [doi:10.1137/S1064827500366124](https://doi.org/10.1137/S1064827500366124)
