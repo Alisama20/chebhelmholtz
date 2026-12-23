@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chebhelmholtz"
-description = "Spectral solver for the Poisson and Helmholtz equations in 1D, 2D and 3D boxes"
+description = "Spectral solvers for the Poisson, Helmholtz and Schrodinger equations in boxes, discs and cylinders"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]

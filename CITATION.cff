@@ -1,11 +1,11 @@
 cff-version: 1.2.0
 message: If you use this software, please cite it as below.
-title: "chebhelmholtz: spectral solver for the Poisson and Helmholtz equations in a box"
+title: "chebhelmholtz: spectral solver for the Poisson and Helmholtz equations"
 type: software
 authors:
   - family-names: Amari Rabah
     given-names: A. S.
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-23
 license: MIT
 repository-code: https://github.com/Alisama20/chebhelmholtz
