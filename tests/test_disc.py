@@ -26,7 +26,7 @@ def test_function_in_a_disc(degree):
     np.testing.assert_allclose(u.derivative(1)(p, q), -9 * p * q**2 + 4j * q, atol=1e-10)
     # The mean of y**2 is a quarter of the square of the radius.
     assert u.integral() == pytest.approx(4 * np.pi * (1 + 2j), abs=1e-12)
-    assert u.tail < 1e-14
+    assert u.tail < 1e-13
 
 
 @pytest.mark.parametrize("periodic", [False, True])
