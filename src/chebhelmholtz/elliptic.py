@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from scipy.linalg import eigh
 from scipy.sparse.linalg import LinearOperator, lobpcg
 
-from chebhelmholtz.box import Boundary, Box, Data, Robin, _apply, _Axis
+from chebhelmholtz.box import Boundary, Box, Data, Robin, _apply, _Axis, _sample
 from chebhelmholtz.function import Array, Function, _along, _chebyshev, _fourier
 
 __all__ = ["Elliptic"]
@@ -148,9 +148,7 @@ class Elliptic(Box):
         ValueError
             If the lowest eigenvalue is negative, or if there is no solution.
         """
-        coefficients = self._coefficients(
-            self._sample(source, self.grid, self.shape), self._periodic
-        )
+        coefficients = self._coefficients(_sample(source, self.grid, self.shape), self._periodic)
         sides = self._sample_sides(boundary)
         lift = self._lift(sides)
         parts = self._load(coefficients, sides)
@@ -250,9 +248,9 @@ class Elliptic(Box):
         """Values of a coefficient at the points of the integrals."""
         shape = np.broadcast_shapes(*(x.shape for x in self._nodes))
         if callable(data) or np.ndim(data) == 0:
-            values = self._sample(data, self._nodes, shape)
+            values = _sample(data, self._nodes, shape)
         else:
-            values = self._sample(data, self.grid, self.shape)
+            values = _sample(data, self.grid, self.shape)
             values = Function.from_values(values, self.domain, self._periodic)(*self._nodes)
         if np.iscomplexobj(values):
             raise ValueError(f"the {name} must be real")

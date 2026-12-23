@@ -8,7 +8,8 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - Periodic axes, with `boundaries="periodic"` (#4). `Function` has a `periodic` parameter for them.
 - `Elliptic`: coefficients that depend on the position (#3). `Elliptic.modes` gives the energy levels of a potential (#7).
-- Examples: convection of a fluid heated from below, energy levels of a ring of six wells, and heat in an irregular material.
+- `Disc` and `Cylinder`: the same equations in round domains (#8). `DiscFunction` is their solution.
+- Examples: convection of a fluid heated from below, energy levels of a ring of six wells, heat in an irregular material, modes of a drum, and heat in a can.
 
 ## [0.1.0] - 2026-12-23
 
