@@ -1,13 +1,11 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+message: If you use this software, please cite it as below.
+title: "chebhelmholtz: spectral solver for the Poisson and Helmholtz equations in a box"
 type: software
 authors:
-  - family-names: "Amari Rabah"
-    given-names: "A. S."
-    orcid: "https://orcid.org/0009-0008-2629-7371"
-title: "Chebyshev Spectral-Galerkin Method for the 2D Helmholtz Equation"
-version: 1.0.0
-date-released: 2026-05-22
-url: "https://github.com/Alisama20/Chebyshev-Spectral-Galerkin-Method-for-the-Helmholtz-Equation-Theory-and-Implementation"
-repository-code: "https://github.com/Alisama20/Chebyshev-Spectral-Galerkin-Method-for-the-Helmholtz-Equation-Theory-and-Implementation"
-license: GPL-2.0-only
+  - family-names: Amari Rabah
+    given-names: A. S.
+version: 0.1.0
+date-released: 2026-12-23
+license: MIT
+repository-code: https://github.com/Alisama20/chebhelmholtz
