@@ -10,13 +10,14 @@
 A small Python library that solves the Poisson and Helmholtz equations in a box, in one, two and three dimensions:
 
 ```math
--\nabla^2 u + s\,u = f
+-\nabla^2 u + s\,u = f \qquad\text{and}\qquad -\nabla\cdot(a\,\nabla u) + c\,u = f
 ```
 
-It is the equation of heat in equilibrium, electrostatics, sound at one frequency, and each implicit step of a diffusion problem.
+It is the equation of heat in equilibrium, electrostatics, sound at one frequency, and each implicit step of a diffusion problem. With $`a`$ and $`c`$ that depend on the position, it is also heat in a material that is not uniform, and the energy levels of a quantum particle.
 
 - **Spectral accuracy.** For smooth solutions, 30 points per axis can give 14 digits.
 - **Fast.** There is no large matrix. A solve in two dimensions takes about a millisecond, and a new $`s`$ costs nothing more.
+- **Coefficients that depend on the position**, with an iterative solver that starts from the direct one.
 - **Any condition at each side:** the value, the derivative, or a mix of both. An axis can also be periodic.
 - **A solution you can use:** evaluate it at any point, differentiate it and integrate it.
 
@@ -82,6 +83,35 @@ channel = Helmholtz([(0, 4), (0, 1)], (64, 24), ["periodic", "dirichlet"])
 
 `box.modes(5)` gives the first eigenvalues and modes. For $`\nabla^2 u + k^2 u = -f`$, the shift is $`-k^2`$.
 
+### Coefficients that depend on the position
+
+`Elliptic` has the same domain, degree and boundaries, with a diffusivity $`a`$ and a reaction $`c`$:
+
+```python
+from chebhelmholtz import Elliptic
+
+
+def conductivity(x, y):
+    return 1 + 4 * np.exp(-10 * (x - y) ** 2)
+
+
+wall = Elliptic([(0, 1), (0, 1)], 40, ["dirichlet", "neumann"], diffusivity=conductivity)
+u = wall.solve(boundary=[(1.0, 0.0), 0.0])
+u(0.25, 0.75)  # 0.6557
+```
+
+With $`a = 1/2`$ and $`c = V`$, `modes` gives the energy levels and the wave functions of a particle in a potential, in atomic units:
+
+```python
+def potential(x, y):
+    return (x**2 + y**2) / 2 + 0.1 * x**2 * y**2
+
+
+atom = Elliptic([(-8, 8), (-8, 8)], 48, diffusivity=0.5, reaction=potential)
+levels, states = atom.modes(4)
+levels  # 1.0234, 2.0675, 2.0675, 3.0689
+```
+
 ## Examples
 
 Each script in [`examples/`](examples) writes the figure shown here. They also need Matplotlib and Pillow.
@@ -89,6 +119,14 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 **Patterns** ([`patterns.py`](examples/patterns.py)). Two substances react and diffuse in a closed box (the model of Gray and Scott). Three drops grow into a labyrinth. It takes 8,600 solves with 151 × 151 points, about ten seconds.
 
 ![Concentration at four times, from three drops to a labyrinth](docs/images/patterns.png)
+
+**Energy levels** ([`levels.py`](examples/levels.py)). An electron in a ring of six wells, like the ones of benzene. The levels have the pattern of the model of Hückel: one, two pairs, and one. It takes less than a second.
+
+![Six energy levels and their wave functions, which have no nodal line, one, two and three](docs/images/levels.png)
+
+**Heat in an irregular material** ([`conduction.py`](examples/conduction.py)). The conductivity changes by a factor of 25,000, and the heat follows the best paths.
+
+![Conductivity of the material, and its temperature with the lines of flow](docs/images/conduction.png)
 
 **Convection** ([`convection.py`](examples/convection.py)). A fluid between two plates, heated from below and periodic along the layer, at a Rayleigh number of a million. Each step solves three equations with the same solver. The first rolls grow at the rate of the linear theory: 1.5255 at a Rayleigh number of 800, the same in all the digits.
 
@@ -112,6 +150,9 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 | Convergence for a smooth solution | closed form | faster than any power |
 | Method of the report, with one matrix for all the unknowns | the same solution | 1e-14 |
 | Channel with a periodic axis, with real and complex shifts | closed form | 1e-12 |
+| Variable coefficients in 1D, 2D and 3D, with every kind of side | closed form | 1e-10 |
+| Two oscillators at 45 degrees to the axes, 12 levels | closed form | 1e-9 |
+| Legendre equation | closed form | 1e-10 |
 | Modes of a 3D box | closed form | 1e-12 |
 | Modes with `Robin` sides | roots of the exact equation | 1e-10 |
 | Constant source in a square | series | 1e-9, degree 32 |
@@ -145,7 +186,8 @@ where $`K`$ and $`M`$ are the matrices of one axis. The vectors with $`Kv = \lam
 ## Limitations
 
 - Only boxes. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
-- The coefficients are constant ([#3](https://github.com/Alisama20/chebhelmholtz/issues/3)). [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
+- The coefficients must be smooth: at a jump between two materials the error falls slowly. `Elliptic` needs a positive diffusivity and a positive lowest eigenvalue to solve an equation, but not for its modes.
+- [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
 - At a corner, the solution is smooth only if the source and the data agree there. If they do not, the error falls with a power of the degree. If the value jumps from one side to the next, the error stays large next to that corner.
 - The time of a solve grows with $`n^{d+1}`$, for $`n`$ points per axis in $`d`$ dimensions. With 256 × 256 points it takes 3 ms, and with 96 × 96 × 96, 60 ms.
 
