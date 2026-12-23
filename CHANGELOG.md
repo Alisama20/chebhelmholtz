@@ -12,7 +12,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
-- The solver works with one axis at a time instead of one matrix for all the unknowns (#2). With 100 functions per axis it takes 4 ms instead of 5.7 s.
+- The solver works with one axis at a time instead of one matrix for all the unknowns (#2). With 100 functions per axis it takes 9 ms instead of 5.7 s.
 - The precision does not depend on the degree. It was limited by the condition number before.
 
 ### Removed
