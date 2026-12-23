@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-23
 
 ### Added
 
@@ -28,4 +28,5 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - The modules `chebyshev` and `scripts` of the coursework, and the notebook. They are in the tag [`coursework`](https://github.com/Alisama20/chebhelmholtz/tree/coursework).
 
+[0.2.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.1.0

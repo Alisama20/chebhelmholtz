@@ -7,4 +7,4 @@ from chebhelmholtz.function import Function
 from chebhelmholtz.solver import Helmholtz
 
 __all__ = ["Cylinder", "Disc", "DiscFunction", "Elliptic", "Function", "Helmholtz", "Robin"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
