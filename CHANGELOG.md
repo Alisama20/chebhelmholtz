@@ -1,0 +1,22 @@
+# Changelog
+
+This project follows [Semantic Versioning](https://semver.org).
+
+## [0.1.0] - 2026-12-23
+
+### Added
+
+- `Helmholtz`: a direct solver for $`-\nabla^2 u + s\,u = f`$ in a box of any size and number of dimensions, with any source (#1). Each side can fix the value, the derivative or a mix of both (`Robin`), with any data. The shift $`s`$ can be negative or complex.
+- `Helmholtz.modes`: the first eigenvalues and modes of the box.
+- `Function`: the solution, which can be evaluated at any point, differentiated and integrated. `tail` estimates its error.
+
+### Changed
+
+- The solver works with one axis at a time instead of one matrix for all the unknowns (#2). With 100 functions per axis it takes 9 ms instead of 5.7 s.
+- The precision does not depend on the degree. It was limited by the condition number before.
+
+### Removed
+
+- The modules `chebyshev` and `scripts` of the coursework, and the notebook. They are in the tag [`coursework`](https://github.com/Alisama20/chebhelmholtz/tree/coursework).
+
+[0.1.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.1.0

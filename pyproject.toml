@@ -1,0 +1,100 @@
+[build-system]
+requires = ["hatchling>=1.26", "hatch-fancy-pypi-readme>=24.1"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chebhelmholtz"
+description = "Spectral solver for the Poisson and Helmholtz equations in 1D, 2D and 3D boxes"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "A. S. Amari Rabah" }]
+keywords = [
+    "poisson-equation",
+    "helmholtz-equation",
+    "spectral-methods",
+    "chebyshev",
+    "galerkin",
+    "partial-differential-equations",
+    "computational-physics",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=1.26", "scipy>=1.12"]
+dynamic = ["readme", "version"]
+
+[project.optional-dependencies]
+examples = ["matplotlib>=3.8", "pillow>=10"]
+
+[project.urls]
+Source = "https://github.com/Alisama20/chebhelmholtz"
+Issues = "https://github.com/Alisama20/chebhelmholtz/issues"
+Changelog = "https://github.com/Alisama20/chebhelmholtz/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = ["mypy>=1.13", "pytest>=8", "pytest-cov>=6", "ruff>=0.9"]
+
+[tool.hatch.version]
+path = "src/chebhelmholtz/__init__.py"
+
+# PyPI does not resolve relative links, so they point to the tag of the release.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(\]\(|src=")(docs/images/)'
+replacement = '\1https://raw.githubusercontent.com/Alisama20/chebhelmholtz/v$HFPR_VERSION/\2'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)'
+replacement = '](https://github.com/Alisama20/chebhelmholtz/blob/v$HFPR_VERSION/'
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples", "CHANGELOG.md", "CITATION.cff"]
+
+[tool.pytest.ini_options]
+addopts = ["--strict-config", "--strict-markers", "--doctest-modules"]
+testpaths = ["src", "tests"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["chebhelmholtz"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+
+[tool.mypy]
+strict = true
+packages = ["chebhelmholtz"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = "scipy.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "C4", "D", "E", "F", "I", "NPY", "PT", "RUF", "SIM", "UP", "W"]
+ignore = [
+    "D105", # docstrings in magic methods
+    "D107", # __init__ is documented in the class
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+"examples/*" = ["D103"]

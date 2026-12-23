@@ -1,0 +1,14 @@
+name: Feature request
+description: A solver, option or example that is missing
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: Problem
+      description: What you want to compute and cannot.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposal
+      description: How you would like to call it, and a known result to test it against.

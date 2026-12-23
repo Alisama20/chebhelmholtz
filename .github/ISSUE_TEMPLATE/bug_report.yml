@@ -1,0 +1,22 @@
+name: Bug report
+description: Something fails or gives a wrong result
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happens
+      description: What you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Script that shows it
+      render: python
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versions
+      placeholder: chebhelmholtz 0.1.0, Python 3.13, NumPy 2.3, SciPy 1.16
+    validations:
+      required: true
