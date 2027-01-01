@@ -5,26 +5,19 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-<img align="right" width="260" alt="Three drops of a reacting substance grow into a labyrinth inside a square" src="docs/images/patterns.gif">
+The heat inside batteries and pipes, electrostatics, sound and energy levels, with spectral methods:
 
-A small Python library that solves the Poisson and Helmholtz equations in boxes, discs and cylinders:
-
-```math
--\nabla^2 u + s\,u = f \qquad\text{and}\qquad -\nabla\cdot(a\,\nabla u) + c\,u = f
-```
-
-It is the equation of heat in equilibrium, electrostatics, sound at one frequency, and each implicit step of a diffusion problem. With $`a`$ and $`c`$ that depend on the position, it is also heat in a material that is not uniform, and the energy levels of a quantum particle.
-
-- **Spectral accuracy.** For smooth solutions, 30 points per axis can give 14 digits.
-- **Fast.** There is no large matrix. A solve in two dimensions takes about a millisecond, and a new $`s`$ costs nothing more.
-- **Boxes** in one, two and three dimensions, **discs and cylinders**.
-- **Coefficients that depend on the position**, in a box, with an iterative solver that starts from the direct one.
+- **Heat in round bodies with layers**, such as batteries, pipes and cans, exact in time. And the other way around: **the temperature inside a battery from a thermometer on its surface.**
+- **The Poisson and Helmholtz equations** in boxes, discs and cylinders. For smooth solutions, 30 points per axis can give 14 digits.
+- **Coefficients that depend on the position**, in a box: materials that are not uniform, and the energy levels of a quantum particle.
 - **Any condition at each side:** the value, the derivative, or a mix of both. An axis can also be periodic.
 - **A solution you can use:** evaluate it at any point, differentiate it and integrate it.
 
-It only needs NumPy and SciPy. The tests compare the solver with solutions known in closed form.
+![Cuts of the same battery cooled by its side, by one end and by both, and its hottest point against the strength of the cooling](docs/images/battery.png)
 
-<br clear="right">
+*Which side of a battery to cool? This one makes 5 W. Heat moves 150 times better along its axis than along its radius, but the ends are small. With weak cooling the side wins, and with water on both ends the hottest point falls from 56 to 34 °C. The cuts are at the dashed line.* [`battery.py`](examples/battery.py)
+
+It only needs NumPy and SciPy. The tests compare the solvers with solutions known in closed form.
 
 ## Installation
 
@@ -32,9 +25,78 @@ It only needs NumPy and SciPy. The tests compare the solver with solutions known
 pip install chebhelmholtz
 ```
 
-## Quick start
+## The heat in a battery
 
-A source in a rectangle, with $`u = 0`$ at the sides:
+A cell of the size 18650 on a cold plate, with the properties that Drake et al. measured [1]:
+
+```python
+import numpy as np
+from chebhelmholtz import Layer, RoundBody
+
+# The conductivity has two numbers: along the radius and along the axis.
+roll = Layer(thickness=0.009, conductivity=(0.20, 30.4), capacity=2362 * 1720)
+cell = RoundBody([roll], height=0.065, cooling={"bottom": 3000})
+
+times = np.linspace(0, 1800, 181)
+film = cell.heat(times, power=5.0, ambient=25.0, start=25.0)
+film(0.0, 0.065)[-1]  # 52.5 degrees at the top of the core, after half an hour
+film.leaving("bottom")[-1]  # 4.99 W into the plate
+```
+
+The power and the temperature around can change with the time, and each side has its own cooling. A film can go on with another cooling, for example when a fan starts. There is no error from the steps in time, and an hour in steps of one second takes 10 ms.
+
+With a thermometer on the surface, `find_power` finds the heat that the cell makes, and then the temperature of its core. It does not need the current:
+
+```python
+surface = film(0.009, 0.0325)  # here, the measurements
+
+found = cell.find_power(times, surface, at=(0.009, 0.0325))
+found.power[-1]  # 5.00 W, and found.power_error is its error
+found(0.0, 0.065)[-1]  # 52.5
+```
+
+Layers of several materials make a pipe with steam and insulation:
+
+```python
+steel = Layer(0.005, 16.0, 4e6)
+wool = Layer(0.030, 0.04, 1e5)
+pipe = RoundBody([steel, wool], 1.0, {"bore": 1000, "side": 10}, bore=0.02)
+pipe.steady(ambient={"bore": 150, "side": 20}).leaving("side")  # 37.8 W for each metre
+```
+
+### Against measurements
+
+![Temperature of the core of a battery in four tests, measured and found from the surface](docs/images/battery_core.png)
+
+*A cell with the changing current of a hybrid car. Blue: a thermometer in its core, through a hole. Orange: the core that `find_power` finds from the thermometer on the surface, in grey.* [`battery_core.py`](benchmarks/battery_core.py)
+
+Richardson, Zhao and Howey measured these four tests in 2016 [2]. The properties and the cooling of the cell are theirs:
+
+| Heat leaves through | The core gets hotter by | Error of `find_power` | Largest error | Error of their filter |
+|---|---|---|---|---|
+| one end, test 1 | 15 °C | 0.13 °C | 0.40 °C | 0.3 °C |
+| one end, test 2 | 10 °C | 0.12 °C | 0.25 °C | 0.4 °C |
+| the side, test 1 | 12 °C | 0.27 °C | 0.47 °C | 0.4 °C |
+| the side, test 2 | 10 °C | 0.26 °C | 0.45 °C | 0.4 °C |
+
+Their filter also needs the current and the voltage, but it works in real time. Here the whole test is used at once.
+
+The cooling has to be the one of your cell. An error of 10 % in it moves the core by 0.2 to 0.5 °C here. [`docs/method.md`](docs/method.md#limits) has a case where this goes wrong.
+
+1. S. J. Drake et al., *Measurement of anisotropic thermophysical properties of cylindrical Li-ion cells*, [J. Power Sources 252, 298 (2014)](https://doi.org/10.1016/j.jpowsour.2013.11.107).
+2. R. R. Richardson, S. Zhao and D. A. Howey, *On-board monitoring of 2-D spatially-resolved temperatures in cylindrical lithium-ion batteries: Part II. State estimation via impedance-based temperature sensing*, [J. Power Sources 327, 726 (2016)](https://doi.org/10.1016/j.jpowsour.2016.06.104).
+
+## Poisson and Helmholtz equations
+
+<img align="right" width="230" alt="Three drops of a reacting substance grow into a labyrinth inside a square" src="docs/images/patterns.gif">
+
+`Helmholtz` and `Elliptic` solve
+
+```math
+-\nabla^2 u + s\,u = f \qquad\text{and}\qquad -\nabla\cdot(a\,\nabla u) + c\,u = f
+```
+
+There is no large matrix. A solve in two dimensions takes about a millisecond, and a new $`s`$ costs nothing more. A source in a rectangle, with $`u = 0`$ at the sides:
 
 ```python
 import numpy as np
@@ -177,6 +239,8 @@ Each script in [`examples/`](examples) writes the figure shown here. They also n
 | Variable coefficients in 1D, 2D and 3D, with every kind of side | closed form | 1e-10 |
 | Two oscillators at 45 degrees to the axes, 12 levels | closed form | 1e-9 |
 | Legendre equation | closed form | 1e-10 |
+| Heat in a can and in a rod cooled by air, against the time | series | 1e-5 |
+| Heat through the layers of a pipe | sum of resistances | 1e-6 |
 | Modes of a disc and of a cylinder | zeros of the Bessel functions | 1e-12 |
 | Discs and cylinders, with every kind of side | closed form | 1e-11 |
 | Modes of a 3D box | closed form | 1e-12 |
@@ -211,7 +275,8 @@ where $`K`$ and $`M`$ are the matrices of one axis. The vectors with $`Kv = \lam
 
 ## Limitations
 
-- Only boxes, discs and cylinders. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
+- Only boxes, discs, cylinders and tubes. For other shapes, use finite elements, such as [scikit-fem](https://github.com/kinnala/scikit-fem).
+- `RoundBody` has no changes around the axis, its properties do not depend on the temperature, and the heat that leaves grows in proportion to the temperature.
 - The coefficients can depend on the position only in a box, and they must be smooth: at a jump between two materials the error falls slowly. `Elliptic` needs a positive diffusivity and a positive lowest eigenvalue to solve an equation, but not for its modes.
 - [Dedalus](https://github.com/DedalusProject/dedalus) and [shenfun](https://github.com/spectralDNS/shenfun) are general frameworks for spectral methods.
 - At a corner, the solution is smooth only if the source and the data agree there. If they do not, the error falls with a power of the degree. If the value jumps from one side to the next, the error stays large next to that corner.

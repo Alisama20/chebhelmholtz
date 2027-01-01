@@ -1,11 +1,12 @@
 cff-version: 1.2.0
 message: If you use this software, please cite it as below.
-title: "chebhelmholtz: spectral solver for the Poisson and Helmholtz equations"
+title: "chebhelmholtz: heat in batteries and pipes, and the Poisson and Helmholtz equations, with spectral methods"
 type: software
 authors:
   - family-names: Amari Rabah
     given-names: A. S.
-version: 0.2.0
-date-released: 2026-12-23
+    orcid: https://orcid.org/0009-0008-2629-7371
+version: 0.3.0
+date-released: 2027-01-01
 license: MIT
 repository-code: https://github.com/Alisama20/chebhelmholtz

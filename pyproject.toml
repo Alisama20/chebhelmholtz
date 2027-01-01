@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chebhelmholtz"
-description = "Spectral solvers for the Poisson, Helmholtz and Schrodinger equations in boxes, discs and cylinders"
+description = "Heat inside batteries and pipes, and the Poisson, Helmholtz and Schrodinger equations, with spectral methods"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,6 +13,11 @@ keywords = [
     "poisson-equation",
     "helmholtz-equation",
     "spectral-methods",
+    "heat-equation",
+    "heat-transfer",
+    "battery",
+    "lithium-ion",
+    "inverse-problems",
     "chebyshev",
     "galerkin",
     "partial-differential-equations",
@@ -59,7 +64,7 @@ pattern = '\]\((?!https?://|#)'
 replacement = '](https://github.com/Alisama20/chebhelmholtz/blob/v$HFPR_VERSION/'
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "examples", "CHANGELOG.md", "CITATION.cff"]
+include = ["src", "tests", "examples", "benchmarks", "CHANGELOG.md", "CITATION.cff"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-config", "--strict-markers", "--doctest-modules"]
@@ -98,3 +103,4 @@ convention = "numpy"
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D"]
 "examples/*" = ["D103"]
+"benchmarks/*" = ["D103"]

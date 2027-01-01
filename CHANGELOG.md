@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.3.0] - 2027-01-01
+
+### Added
+
+- `RoundBody` and `Layer`: heat against the time in round bodies with layers, such as batteries, pipes and cans (#12). Each layer can conduct in a different way along the radius and the axis, and each side has its own cooling. It is exact in time.
+- `RoundBody.find_power`: the heat that a body makes, and its temperature inside, from thermometers on its surface (#12).
+- `benchmarks/battery_core.py`: the temperature in the core of a battery against published measurements.
+- Example: which side of a battery to cool.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -28,5 +37,6 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - The modules `chebyshev` and `scripts` of the coursework, and the notebook. They are in the tag [`coursework`](https://github.com/Alisama20/chebhelmholtz/tree/coursework).
 
+[0.3.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Alisama20/chebhelmholtz/releases/tag/v0.1.0

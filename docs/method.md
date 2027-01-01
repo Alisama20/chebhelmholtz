@@ -104,6 +104,53 @@ The values at the side need no interpolation: $`r^m\cos m\theta`$ takes the valu
 
 A cylinder is a disc times an axis, so its eigenvalues are the sums of the ones of both, as in a box.
 
+## Heat in round bodies
+
+`RoundBody` solves, with no changes around the axis,
+
+```math
+C\,\frac{\partial T}{\partial t} = \frac1r\frac{\partial}{\partial r}\Bigl(k_r\,r\,\frac{\partial T}{\partial r}\Bigr) + k_z\,\frac{\partial^2 T}{\partial z^2} + q,
+```
+
+where $`C`$, $`k_r`$ and $`k_z`$ are numbers in each layer. Each side loses $`h\,(T - T_{air})`$. If there is a resistance $`R`$ between two layers, the temperature jumps there, and the heat that crosses is the jump over $`R`$.
+
+Along the radius, each layer has its own polynomials, and two layers share one function at the side between them. So the jump of a property costs no precision. Along the axis there are Legendre polynomials for the whole height. The weak form gives
+
+```math
+M\,\dot a = -K\,a + B\,u(t),
+```
+
+with $`u`$ as the power and the temperature of the air at each side. There are some 200 unknowns for one layer. The modes with $`Kv = \lambda Mv`$ make the equations independent, and if $`u`$ is a straight line between two times, each one has an exact solution:
+
+```math
+a_{n+1} = e^{-\lambda\tau}a_n + \tau\,\bigl[(\varphi_1 - \varphi_2)\,b_n + \varphi_2\,b_{n+1}\bigr], \qquad \varphi_1 = \frac{1 - e^{-x}}{x}, \quad \varphi_2 = \frac{x - 1 + e^{-x}}{x^2}, \quad x = \lambda\tau.
+```
+
+The only error is the one of the polynomials. It is largest just after a sudden change at a side, when a thin layer gets hot or cold. These are the errors for the can of the examples, which starts at 1 and has its sides at 0:
+
+| Degrees along the radius and the axis | 12 and 12 | 20 and 20 | 30 and 30 |
+|---|---|---|---|
+| Largest error after 30 s | 7e-3 | 5e-4 | 4e-5 |
+| After 10 minutes | 1e-4 | 2e-7 | 7e-8 |
+
+## The heat from a thermometer
+
+The temperature of the surface is a linear function of the power at each time before. `find_power` inverts it. The heat takes minutes to come out, so the surface hides the fast changes of the power, and many powers explain the same measurements. It needs one more rule: the power is a random walk,
+
+```math
+q_{j+1} = q_j + s\,\sqrt{t_{j+1} - t_j}\;\varepsilon_j, \qquad y_i = T_i(q) + \sigma\,\eta_i,
+```
+
+with $`\varepsilon`$ and $`\eta`$ as independent normal numbers. For given $`s`$ and $`\sigma`$, the most probable power and its errors come from linear algebra. And $`s`$ and $`\sigma`$ are the ones that make the measurements most probable, so there is nothing to choose by hand. With simulated measurements, the error that it gives is right within 2 %, and 96 % of the powers are within two errors.
+
+### Limits
+
+These errors only count the noise of the thermometer. In practice, other things matter more:
+
+- **The cooling.** The core is hotter than the surface because heat goes out. Without the right cooling, the difference is wrong in the same proportion.
+- **The thermometer.** One that is fixed to the surface from the outside also feels the air. I tried two tests of another laboratory with cells of 26 mm. Their papers do not give the cooling, so I took 10 W/(m² K), usual for still air. With a thermocouple on the surface [6] the core came out 4 °C too cold of 30. With an infrared camera [7] it was 2 °C of 40. I think that the contact of the thermocouple is the reason, but I cannot prove it.
+- **The temperature of the air.** By default it is the first one that the thermometer measures, because a body rests there before a test.
+
 ## Precision at high degrees
 
 The largest eigenvalues grow with the fourth power of the degree. A direct solution of $`Kv = \lambda Mv`$ has errors relative to the largest one, and the small ones lose digits. They are the ones that matter. The library solves for the inverses,
@@ -153,3 +200,5 @@ In the second case the error next to the two corners does not get small.
 3. P. Concus and G. H. Golub, *SIAM J. Numer. Anal.* **10**, 1103 (1973). [doi:10.1137/0710092](https://doi.org/10.1137/0710092)
 4. A. V. Knyazev, *SIAM J. Sci. Comput.* **23**, 517 (2001). [doi:10.1137/S1064827500366124](https://doi.org/10.1137/S1064827500366124)
 5. G. M. Vasil, K. J. Burns, D. Lecoanet, S. Olver, B. P. Brown and J. S. Oishi, *J. Comput. Phys.* **325**, 53 (2016). [doi:10.1016/j.jcp.2016.08.013](https://doi.org/10.1016/j.jcp.2016.08.013)
+6. S. J. Drake et al., *J. Power Sources* **285**, 266 (2015). [doi:10.1016/j.jpowsour.2015.03.008](https://doi.org/10.1016/j.jpowsour.2015.03.008)
+7. D. Anthony et al., *Int. J. Heat Mass Transfer* **111**, 223 (2017). [doi:10.1016/j.ijheatmasstransfer.2017.03.095](https://doi.org/10.1016/j.ijheatmasstransfer.2017.03.095)
