@@ -54,6 +54,17 @@ jobs:
       - run: uv sync --all-extras
       - run: for script in examples/*.py; do echo "$script"; uv run python "$script" || exit 1; done
 
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MPLBACKEND: agg
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --all-extras
+      - run: uv run python benchmarks/battery_core.py
+
   build:
     runs-on: ubuntu-latest
     steps:
